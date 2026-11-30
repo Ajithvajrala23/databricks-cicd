@@ -1,0 +1,61 @@
+
+name: Databricks CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-and-train:
+    name: Test, deploy and train
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: iris_classification
+
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      DATABRICKS_BUNDLE_TARGET: dev
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run unit tests
+        run: uv run pytest -q
+
+      - name: Build Python wheel
+        run: uv build --wheel
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Validate Databricks bundle
+        run: databricks bundle validate --target dev
+
+      - name: Deploy Databricks bundle
+        run: databricks bundle deploy --target dev
+
+      - name: Run Iris ETL pipeline
+        run: databricks bundle run iris_classification_etl --target dev
+
+      - name: Train Iris classification model
+        run: databricks bundle run iris_classification_training --target dev
